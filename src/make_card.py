@@ -38,13 +38,53 @@ errs = [json.loads(l) for l in open("runs/inlegalbert_mix/india_test_predictions
 wrong = [e for e in errs if e["pred"] != e["label"]]
 conf_pairs = Counter((e["label"], e["pred"]) for e in wrong).most_common(6)
 
+
+# ---- Findings (numbers are read from the result files; the error-review bullet is from reading 20 test errors by hand) ----
+def get(name, mix):
+    return next(m for n, x, m in R if n == name and x == mix)
+tl, tm = get("TF-IDF + logistic regression", "ledgar_only"), get("TF-IDF + logistic regression", "ledgar+india")
+il, im = get("law-ai/InLegalBERT", "ledgar_only"), get("law-ai/InLegalBERT", "ledgar+india")
+def ci(m): c = m["india_test"]["macro_f1_95ci"]; return f"{f(c[0])}–{f(c[1])}"
+pcf = final["india_test"]["per_class"]
+fp = Counter((e["label"], e["pred"]) for e in wrong)
+findings = "\n".join([
+    f"- **Models trained on US contracts transfer poorly to Indian ones.** Trained on LEDGAR only, InLegalBERT scores "
+    f"macro-F1 {f(il['ledgar_test']['macro_f1'])} on US test clauses but {f(il['india_test']['macro_f1'])} on Indian test clauses "
+    f"(TF-IDF: {f(tl['ledgar_test']['macro_f1'])} vs {f(tl['india_test']['macro_f1'])}). Part of this gap is built in: "
+    f"`force_majeure` and `limitation_of_liability` do not exist in LEDGAR, so a US-only model cannot get them right.",
+    f"- **A few hundred Indian clauses close much of the gap.** Adding {len(itr)} Indian training clauses raises Indian macro-F1 "
+    f"by {f(im['india_test']['macro_f1'] - il['india_test']['macro_f1'])} for InLegalBERT and "
+    f"{f(tm['india_test']['macro_f1'] - tl['india_test']['macro_f1'])} for TF-IDF, and accuracy by "
+    f"{f(im['india_test']['accuracy'] - il['india_test']['accuracy'])} and {f(tm['india_test']['accuracy'] - tl['india_test']['accuracy'])}. "
+    f"InLegalBERT's calibration error on Indian clauses falls from {f(il['india_test']['ece'])} to {f(im['india_test']['ece'])}, "
+    f"and US performance does not suffer (LEDGAR macro-F1 {f(il['ledgar_test']['macro_f1'])} → {f(im['ledgar_test']['macro_f1'])}).",
+    f"- **Fine-tuned InLegalBERT does not beat the TF-IDF baseline on Indian clauses.** With the same training data it scores "
+    f"macro-F1 {f(im['india_test']['macro_f1'])} ({ci(im)}) against {f(tm['india_test']['macro_f1'])} ({ci(tm)}) for TF-IDF + logistic "
+    f"regression; the intervals overlap heavily. Indian government contracts reuse template wording, so word overlap is a strong signal, "
+    f"and with {len(it)} test clauses (several types have fewer than 10) the test cannot separate the two. "
+    f"Whether Indian legal pre-training helps compared with bert-base or LEGAL-BERT was not tested.",
+    f"- **Weak spots.** `limitation_of_liability` gets F1 {f(pcf['limitation_of_liability']['f1-score'])} "
+    f"({int(pcf['limitation_of_liability']['support'])} test clauses, no LEDGAR examples) and `notices` has precision "
+    f"{f(pcf['notices']['precision'])}. The most common mistake is an Event of Default clause predicted as force majeure "
+    f"({fp[('termination', 'force_majeure')]} cases): these clauses open with \"unless any such event occurs as a result of a Force "
+    f"Majeure Event\", and they come from re-issued PPA templates whose variants differ enough to pass the near-duplicate filter, so one "
+    f"template mistake is counted several times.",
+    f"- **Some errors are label errors.** Indian labels come from clause headings. Two manual checks of 50 clauses each, made after "
+    f"tightening the heading rules, put label noise at about 5% (a check before the fixes found about 16%). Reading 20 of the {len(wrong)} test errors by hand: 10 were model errors, 6 were label "
+    f"errors (for example billing reconciliation labelled as dispute resolution because of a \"Disputed Bill\" heading), 2 had text from a "
+    f"neighbouring clause spilled in by PDF extraction, and 2 were genuinely ambiguous.",
+    f"- **Calibration does not transfer either.** The temperature fitted on US validation data (T = {final['temperature']:.2f}) "
+    f"moves InLegalBERT's Indian calibration error only from {f(im['india_test']['ece_uncalibrated'])} to {f(im['india_test']['ece'])}, "
+    f"so its probabilities on Indian clauses are still somewhat over-confident.",
+])
+
 os.makedirs("runs/inlegalbert_mix/model", exist_ok=True)
-open("RESULTS.md", "w").write(f"# Results\n\n{table}\n\n## Final model, per clause type (Indian test set)\n\n{per_class}\n\n"
+open("RESULTS.md", "w").write(f"# Results\n\n## Findings\n\n{findings}\n\n## All runs\n\n{table}\n\n## Final model, per clause type (Indian test set)\n\n{per_class}\n\n"
     f"## Most common confusions (true → predicted)\n\n" + "\n".join(f"- {a} → {b}: {n}" for (a, b), n in conf_pairs) + "\n")
 
 card = open(os.path.join(os.path.dirname(__file__), "card_template.md")).read().format(
     table=table, per_class=per_class, sources=src_rows and "\n".join(src_rows),
-    n_india_train=len(itr), n_india_test=len(it), n_ledgar=len(lt), near_dup=br["near_dup_removed"],
+    n_india_train=len(itr), n_india_test=len(it), n_ledgar=len(lt), near_dup=br["near_dup_removed"], near_dup_within=br.get("near_dup_within_test_removed", 0), findings=findings,
     labels=", ".join(f"`{l}`" for l in LABELS), temperature=f"{final['temperature']:.3f}",
     confusions="\n".join(f"- `{a}` predicted as `{b}`: {n} clauses" for (a, b), n in conf_pairs),
     final_f1=f(final["india_test"]["macro_f1"]), final_acc=f(final["india_test"]["accuracy"]))
