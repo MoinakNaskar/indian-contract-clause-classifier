@@ -44,11 +44,18 @@ def fetch(url, cache):
     import requests
     p = cache / (hashlib.sha1(url.encode()).hexdigest()[:12] + ".pdf")
     if not p.exists():
-        r = requests.get(url, timeout=120, headers={"User-Agent": "Mozilla/5.0 (research; clause-classifier)"})
-        r.raise_for_status()
-        if not r.content[:5] == b"%PDF-":
+        try:
+            r = requests.get(url, timeout=120, headers={"User-Agent": "Mozilla/5.0 (research; clause-classifier)"})
+            r.raise_for_status(); content = r.content
+        except requests.exceptions.SSLError:
+            # some government servers omit the intermediate certificate; macOS curl verifies via the
+            # system keychain, which completes the chain (verification stays on)
+            import subprocess
+            content = subprocess.run(["/usr/bin/curl", "-sfL", "--max-time", "120", url],
+                                     capture_output=True, check=True).stdout
+        if not content[:5] == b"%PDF-":
             raise ValueError("not a PDF")
-        p.write_bytes(r.content); time.sleep(1)
+        p.write_bytes(content); time.sleep(1)
     return p
 
 
@@ -71,6 +78,23 @@ def near_dup_filter(test, train, thr):
     best = cosine_similarity(A, B).max(axis=1)
     keep = [r for r, s in zip(test, best) if s < thr]
     return keep, len(test) - len(keep)
+
+
+def near_dup_within(rows, thr):
+    """Greedy: keep a clause only if it is not a near-duplicate of one already kept. Several test documents
+    are re-issues of one template (e.g. SECI PPAs), and counting the same clause four times would
+    inflate the test set without adding evidence."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+    if len(rows) < 2:
+        return rows, 0
+    X = TfidfVectorizer(ngram_range=(1, 2), min_df=1, sublinear_tf=True).fit_transform([r["text"] for r in rows])
+    S = cosine_similarity(X)
+    kept = []
+    for i in range(len(rows)):
+        if all(S[i, j] < thr for j in kept):
+            kept.append(i)
+    return [rows[i] for i in kept], len(rows) - len(kept)
 
 
 def main():
@@ -106,6 +130,8 @@ def main():
     itest = [c for c in uniq if c["split"] == "test"]
     itest, nd = near_dup_filter(itest, itrain, a.dup)
     print(f"India test: removed {nd} near-duplicates of train clauses (cosine >= {a.dup})")
+    itest, nd_in = near_dup_within(itest, a.dup)
+    print(f"India test: removed {nd_in} near-duplicates within the test set (re-issued templates)")
 
     def dump(name, rows):
         with open(out / name, "w") as f:
@@ -114,7 +140,7 @@ def main():
         print(f"wrote {name}: {len(rows)}  {dict(sorted(Counter(r['label'] for r in rows).items()))}")
     dump("ledgar_train.jsonl", led["train"]); dump("ledgar_val.jsonl", led["validation"])
     dump("ledgar_test.jsonl", led["test"]); dump("india_train.jsonl", itrain); dump("india_test.jsonl", itest)
-    json.dump({"sources": report, "near_dup_removed": nd}, open(out / "build_report.json", "w"), indent=1)
+    json.dump({"sources": report, "near_dup_removed": nd, "near_dup_within_test_removed": nd_in}, open(out / "build_report.json", "w"), indent=1)
 
 
 if __name__ == "__main__":
