@@ -12,9 +12,11 @@ when that heading matches a rule, otherwise from the Article title. The heading 
 removed from the text so the model cannot read the answer off the heading.
 """
 import re
-from taxonomy import label_from_heading
+from taxonomy import label_from_heading, skip_heading, skip_article
 
-ARTICLE_RX = re.compile(r"^\s*(?:ARTICLE|Article|CHAPTER|SECTION|Section)\s+([0-9IVXL]+)\s*[:.\-–]?\s*(.*)$")
+# the title must be empty or start with a capital, so a wrapped cross-reference such as
+# "Article 14.1.1(a) or 14.1.2(a) in respect of which ..." is not taken as a new Article
+ARTICLE_RX = re.compile(r"^\s*(?:ARTICLE|Article|CHAPTER|SECTION|Section)\s+([0-9IVXL]+)(?![.\d(])\s*[:.\-–]?\s*([A-Z].*|)$")
 CLAUSE_RX = re.compile(r"^\s*(\d{1,2})\.(\d{1,2})\.?\s+(.*)$")
 TOC_RX = re.compile(r"\.{4,}\s*\d+\s*$|\s\d{1,3}\s*$")
 
@@ -28,7 +30,8 @@ def _clean(t):
 def _split_heading(rest):
     """'Force Majeure As used in this ...' or 'Force Majeure' -> (heading, body_start)."""
     rest = rest.strip()
-    if rest and len(rest.split()) <= 12 and not rest.rstrip().endswith((".", ";", ":", ",")) and rest[0].isupper():
+    if (rest and len(rest.split()) <= 10 and not rest.rstrip().endswith((".", ";", ":", ","))
+            and rest[0].isupper()):
         return rest, ""
     m = re.match(r"^([A-Z][A-Za-z ,&'/()\-]{2,80}?)(?:\s*[:.\-–]\s+|\s{2,}|$)(.*)$", rest)
     if m and len(m.group(1).split()) <= 10:
@@ -50,10 +53,20 @@ def segment(text, doc_id, min_chars=120, max_chars=2000):
         if cur is None:
             return
         body = re.sub(r"\s+", " ", " ".join(cur["body"])).strip()
+        body = re.sub(r"Draft for (discussion|comments)( purposes)?( only)?", " ", body, flags=re.I).strip()  # page watermark
         body = re.sub(r"\b\d{1,2}\.\d{1,2}(\.\d{1,2})*\b", "", body)  # drop cross-ref numbers
+        body = re.sub(r"^[\s.\d]+(?=[A-Za-z(])", "", body)  # leftover ". " / ".1" at the start
+        toks = body.split()
+        if ("....." in cur["heading"] or re.search(r"\.{6,}", body)
+                or sum(t.isdigit() for t in toks) > 0.1 * max(1, len(toks))):
+            return  # table of contents, not a clause
+        if body[:1].islower():
+            return  # a wrapped sentence was mistaken for a numbered clause
+        if skip_heading(cur["heading"]):
+            return
         label = label_from_heading(cur["heading"]) if cur["heading"] else None
         src = "heading"
-        if label is None:
+        if label is None and not skip_article(cur["article"]):
             label, src = label_from_heading(cur["article"]) if cur["article"] else None, "article"
         if label and len(body) >= min_chars:
             out.append({"doc_id": doc_id, "clause_no": cur["no"], "heading": cur["heading"],
