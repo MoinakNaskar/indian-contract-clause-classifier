@@ -26,6 +26,8 @@ It is [InLegalBERT](https://huggingface.co/law-ai/InLegalBERT) (BERT-base pre-tr
 
 All training data is public. No private, client or customer contracts were used at any stage.
 
+Code and full evaluation: [github.com/MoinakNaskar/indian-contract-clause-classifier](https://github.com/MoinakNaskar/indian-contract-clause-classifier)
+
 ## Why this exists
 
 Most contract-clause datasets (CUAD, LEDGAR) are US filings with the SEC. Indian contracts read differently: arbitration under the Arbitration and Conciliation Act, 1996, courts at a named Indian city, stamp duty, GST, "Political" and "Non-Political" force majeure events, and long government concession templates. This project asks a simple question with an honest test: **how well does a clause classifier trained mostly on US contracts transfer to Indian ones, and how much does a small amount of Indian data and Indian legal pre-training help?**
@@ -72,7 +74,7 @@ Source documents (clause counts are before deduplication):
 
 ```python
 from transformers import pipeline
-clf = pipeline("text-classification", model="runs/inlegalbert_mix/model", top_k=3)  # local path to this model
+clf = pipeline("text-classification", model="Moinaknaskar/indian-contract-clause-classifier", top_k=3)
 clf("Any Dispute which is not resolved amicably by conciliation shall be finally decided by "
     "reference to arbitration by a Board of Arbitrators appointed under the Rules of Arbitration "
     "of the Indian Council of Arbitration.")
@@ -85,6 +87,7 @@ clf("Any Dispute which is not resolved amicably by conciliation shall be finally
 ```python
 import torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
+path = "Moinaknaskar/indian-contract-clause-classifier"
 tok = AutoTokenizer.from_pretrained(path); model = AutoModelForSequenceClassification.from_pretrained(path)
 probs = torch.softmax(model(**tok(text, return_tensors="pt", truncation=True)).logits / model.config.calibration_temperature, -1)
 ```
@@ -103,7 +106,7 @@ The temperature was fitted on US (LEDGAR) data and only partly fixes calibration
 
 ## Training
 
-AdamW, learning rate 3e-5, batch 16, 2 epochs, linear warm-up 6%, max length 256, Indian training clauses repeated 3x to balance against LEDGAR, seed 13. Each run took about 45 minutes on an Apple M2 laptop (PyTorch MPS). The code and data-building scripts are in the accompanying repository.
+AdamW, learning rate 3e-5, batch 16, 2 epochs, linear warm-up 6%, max length 256, Indian training clauses repeated 3x to balance against LEDGAR, seed 13. Each run took about 45 minutes on an Apple M2 laptop (PyTorch MPS). Code, data-building scripts and evaluation: https://github.com/MoinakNaskar/indian-contract-clause-classifier
 
 ## Citation
 
