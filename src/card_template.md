@@ -28,7 +28,7 @@ All training data is public. No private, client or customer contracts were used 
 
 Code and full evaluation: [github.com/MoinakNaskar/indian-contract-clause-classifier](https://github.com/MoinakNaskar/indian-contract-clause-classifier)
 
-Try it in the browser: [demo Space](https://huggingface.co/spaces/Moinaknaskar/indian-contract-clause-classifier). Labels and source links for the Indian clauses: [Moinaknaskar/indian-contract-clauses](https://huggingface.co/datasets/Moinaknaskar/indian-contract-clauses) (metadata only; the clause text is rebuilt from the publishers' PDFs).
+Labels and source links for the Indian clauses: [Moinaknaskar/indian-contract-clauses](https://huggingface.co/datasets/Moinaknaskar/indian-contract-clauses) (metadata only; the clause text is rebuilt from the publishers' PDFs).
 
 ## Why this exists
 

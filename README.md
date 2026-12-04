@@ -13,7 +13,6 @@ The question: clause datasets are almost all US SEC filings. How well does a cla
 Results and findings: [RESULTS.md](RESULTS.md). Model card: [model_card/README.md](model_card/README.md).
 
 - Model on Hugging Face: [Moinaknaskar/indian-contract-clause-classifier](https://huggingface.co/Moinaknaskar/indian-contract-clause-classifier)
-- Try it in the browser: [demo Space](https://huggingface.co/spaces/Moinaknaskar/indian-contract-clause-classifier)
 - Labels and source links for the Indian clauses: [Moinaknaskar/indian-contract-clauses](https://huggingface.co/datasets/Moinaknaskar/indian-contract-clauses) (metadata only; the clause text is not redistributed, a script rebuilds it from the publishers' PDFs)
 
 In short: a model trained only on US contracts drops from macro-F1 0.97 on US clauses to about 0.68 on Indian ones; adding 515 Indian clauses lifts that to 0.78 (InLegalBERT) and 0.81 (TF-IDF baseline). On this small test set the fine-tuned model does not beat the TF-IDF baseline.
