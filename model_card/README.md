@@ -28,6 +28,8 @@ All training data is public. No private, client or customer contracts were used 
 
 Code and full evaluation: [github.com/MoinakNaskar/indian-contract-clause-classifier](https://github.com/MoinakNaskar/indian-contract-clause-classifier)
 
+Try it in the browser: [demo Space](https://huggingface.co/spaces/Moinaknaskar/indian-contract-clause-classifier). Labels and source links for the Indian clauses: [Moinaknaskar/indian-contract-clauses](https://huggingface.co/datasets/Moinaknaskar/indian-contract-clauses) (metadata only; the clause text is rebuilt from the publishers' PDFs).
+
 ## Why this exists
 
 Most contract-clause datasets (CUAD, LEDGAR) are US filings with the SEC. Indian contracts read differently: arbitration under the Arbitration and Conciliation Act, 1996, courts at a named Indian city, stamp duty, GST, "Political" and "Non-Political" force majeure events, and long government concession templates. This project asks a simple question with an honest test: **how well does a clause classifier trained mostly on US contracts transfer to Indian ones, and how much does a small amount of Indian data and Indian legal pre-training help?**
